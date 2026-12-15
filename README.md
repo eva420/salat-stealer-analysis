@@ -1,20 +1,23 @@
+```
+SALAT-STEALER(7)        threat research · TLP:CLEAR         SALAT-STEALER(7)
+```
+
+salat-stealer-analysis - reverse-engineering of an active Go MaaS infostealer, with IOCs, Sigma and YARA
+
 # Salat Stealer — Reverse-Engineering an Active Go-Based MaaS Infostealer
 
 **Author:** eva420 · **Classification:** TLP:CLEAR (IOCs safe to share) · **Type:** Independent malware analysis / threat research
 
-<!-- Flat-square dark-label badges render identically on light and dark GitHub themes. -->
-![TLP:CLEAR](https://img.shields.io/badge/TLP-CLEAR-e9e9e9?style=flat-square&labelColor=0A0E14)
-![Analysis](https://img.shields.io/badge/analysis-malware%20RE-informational?style=flat-square&labelColor=0A0E14&color=161B22)
-![Family](https://img.shields.io/badge/family-Salat%20Stealer-FF3B3B?style=flat-square&labelColor=0A0E14)
-![Target](https://img.shields.io/badge/target-Windows-informational?style=flat-square&labelColor=0A0E14&color=161B22)
-[![IOCs](https://img.shields.io/badge/IOCs-machine--readable-22D3EE?style=flat-square&labelColor=0A0E14)](./iocs.csv)
+[![TLP:CLEAR](https://img.shields.io/badge/TLP-CLEAR-1F2630?style=flat-square&labelColor=0A0E14)](https://www.first.org/tlp/)
+[![IOCs: iocs.csv](https://img.shields.io/badge/IOCs-iocs.csv-1F2630?style=flat-square&labelColor=0A0E14)](./iocs.csv)
+[![License: CC BY 4.0](https://img.shields.io/badge/license-CC%20BY%204.0-1F2630?style=flat-square&labelColor=0A0E14)](./LICENSE)
 
-> Independent, end-to-end analysis of a trojanized "gamer tools" pack found in the wild. The pack dropped a `garble`-obfuscated **Go loader** that abused **GitHub Releases as a free CDN** (a living-off-trusted-services / LOTS technique) and carried a second, encrypted payload inside its own binary. I reverse-engineered the loader in Ghidra, extracted and decrypted the embedded payload, detonated it in an isolated lab to recover its live command-and-control (C2), then mapped the surrounding infrastructure with passive OSINT. The payload is **Salat Stealer**, a Go infostealer/RAT sold as Malware-as-a-Service by Russian-speaking actors — an established, actively-sold operation, not a one-off.
+> Independent, end-to-end analysis of a trojanized "gamer tools" pack found in the wild. The pack dropped a `garble`-obfuscated **Go loader** that abused **GitHub Releases as a free CDN** (a living-off-trusted-services / LOTS technique) and carried a second, encrypted payload inside its own binary. I reverse-engineered the loader in Ghidra, extracted and decrypted the embedded payload, detonated it in an isolated lab to recover its live command-and-control (C2), then mapped the surrounding infrastructure with passive OSINT. The payload is **Salat Stealer**, a Go infostealer/RAT sold as Malware-as-a-Service by Russian-speaking actors, an established, actively-sold operation, not a one-off.
 
 ### Verify this in two clicks
 Everything below is checkable without trusting me:
-- **[`iocs.csv`](./iocs.csv)** — every hash, domain, IP and key in machine-readable form. Drop the hashes into **VirusTotal**, or the IPs into **urlscan.io**, and compare.
-- **Cross-reference the family.** The behaviour, C2 pattern (`/sa1at/`) and attribution here match public vendor reporting on **Salat Stealer / WebRat** (CYFIRMA, urlscan.io, and others). This write-up adds original reverse-engineering and an expanded infrastructure map on top of that public baseline.
+- [`iocs.csv`](./iocs.csv): every hash, domain, IP and key in machine-readable form. Drop the hashes into **VirusTotal**, or the IPs into **urlscan.io**, and compare.
+- Cross-reference the family. The behaviour, C2 pattern (`/sa1at/`) and attribution here match public vendor reporting on **Salat Stealer / WebRat** (CYFIRMA, urlscan.io, and others). This write-up adds original reverse-engineering and an expanded infrastructure map on top of that public baseline.
 
 ### Repository contents
 | Path | What it is | License |
@@ -25,9 +28,9 @@ Everything below is checkable without trusting me:
 | `SECURITY.md` | How to report corrections or sensitive information | — |
 
 ### Timeline
-- **Aug 2026** — triage, reverse-engineering, controlled detonation and OSINT, all in an isolated lab.
-- **Sep 2026** — public, sanitized write-up released at TLP:CLEAR.
-- **Oct 2026** — README restructured; indicator status below reflects observations from Aug–Sep 2026 and has not been re-verified since.
+- Aug 2026: triage, reverse-engineering, controlled detonation and OSINT, all in an isolated lab.
+- Sep 2026: public, sanitized write-up released at TLP:CLEAR.
+- Oct 2026: README restructured; indicator status below reflects observations from Aug–Sep 2026 and has not been re-verified since.
 
 ---
 
@@ -51,11 +54,23 @@ Everything below is checkable without trusting me:
 - A "gamer tools" pack (fake Roblox executors, Nitro/Fortnite generators, cheat menus) is a **malware delivery vehicle**. One component, presented as a `.NET/WPF` app, is actually a **Go 1.25.3 binary** obfuscated with `garble`.
 - The loader is **sandbox-aware** (it stayed silent under naïve dynamic analysis), performs a **UAC bypass**, and carries **two independent payload paths**:
   1. a **ChaCha20-Poly1305 + zstd** payload embedded inside the binary itself, and
-  2. a **remote "update"** fetched from **GitHub Releases** — letting the operator swap the payload by uploading a new release, without ever touching the loader.
+  2. a **remote "update"** fetched from **GitHub Releases**, letting the operator swap the payload by uploading a new release, without ever touching the loader.
 - The embedded payload decrypts to a **12.5 MB Go PE32** identified as **Salat Stealer** (browser credentials, crypto-wallet extensions, LSASS, Steam/Discord tokens, remote shell, persistence).
 - The stealer uses **DNS-over-HTTPS** to hide C2 resolution and falls back to the **TON blockchain** for C2 discovery when its hardcoded domains die.
 - Passive OSINT expanded a documented set of **5 C2 domains to 12 domains + a live admin panel**, including operator **OPSEC failures** (C2 panels registered through Cloudflare but *not* proxied, exposing their real origin at abuse-tolerant hosting).
 - Scale indicators are structural, not self-reported: **three distinct Windows payloads** distributed via GitHub release assets, a C2 estate of **12 domains** (several multiple years old), and a **live, self-service MaaS panel** — consistent with an established, actively-sold operation.
+
+Chain at a glance:
+
+```
+"gamer tools" pack (nine items, ~1.2 GB)
+  └─ Go 1.25.3 loader, garble ........... stealth check, UAC bypass
+       ├─ embedded: CBOR, 35 x ChaCha20-Poly1305 chunks -> zstd
+       │    └─ Salat Stealer, 12.5 MB PE32, self-relocates to Staem.exe
+       │         ├─ DoH (dns.google) -> TLS SNI: salator[.]es
+       │         └─ fallback: TON blockchain
+       └─ update: GitHub Releases asset service.exe, after 60-420 s
+```
 
 ---
 
@@ -73,10 +88,10 @@ The operationally interesting component was a single loader. Static triage of th
 
 Presented as a `.NET/WPF` application, the loader is a real **Go 1.25.3** binary, obfuscated with **`garble`** (function names and build paths stripped — deliberate OPSEC). Reversing `main.main` in Ghidra revealed the following flow:
 
-1. **`stealth.RunStealth(...)`** — virtualization/sandbox detection. This is why the binary produced *zero* network traffic during initial dynamic detonation inside a VM.
-2. **`uac.RunDefaultUAC()`** — UAC bypass / elevation.
-3. **Embedded payload execution** — decrypts (ChaCha20-Poly1305) and decompresses (zstd) a ~5 MB payload carried inside the binary, writes it to `%APPDATA%\<existing-random-folder>\agent_<8-random-chars>.exe`, and runs it hidden (`HideWindow = true`).
-4. **Remote update path** — under a runtime condition, after a random 60–420 s delay, it issues an HTTP `GET` to a **GitHub Releases** asset (`service.exe`) and runs it with the same drop-and-run routine. This is the campaign's update/C2 mechanism: the payload can be rotated by publishing a new GitHub release.
+1. `stealth.RunStealth(...)`: virtualization/sandbox detection. This is why the binary produced *zero* network traffic during initial dynamic detonation inside a VM.
+2. `uac.RunDefaultUAC()`: UAC bypass / elevation.
+3. Embedded payload execution: decrypts (ChaCha20-Poly1305) and decompresses (zstd) a ~5 MB payload carried inside the binary, writes it to `%APPDATA%\<existing-random-folder>\agent_<8-random-chars>.exe`, and runs it hidden (`HideWindow = true`).
+4. Remote update path: under a runtime condition, after a random 60–420 s delay, it issues an HTTP `GET` to a **GitHub Releases** asset (`service.exe`) and runs it with the same drop-and-run routine. This is the campaign's update/C2 mechanism: the payload can be rotated by publishing a new GitHub release.
 
 **One RE detail worth its own paragraph.** The C2 string was *not* where Ghidra's decompiler pointed. The decompiler resolved a pointer to `0x140aed480`, which turned out to be an internal shared symbol of Go's `encoding/base64`. The real string lived at the pointer in `0x140ade140` (length at `0x140ade148`, len = 104) and had to be read from the **raw disassembly** of `main.main`, not the pseudocode. Go's data layout regularly defeats decompiler heuristics; cross-checking against raw disassembly is essential.
 
@@ -111,7 +126,7 @@ Decrypted payload:
 SHA-256: c935e0e1f2a230b4583b8d46a607631f4f27d7b582e76a341f82d130805e0d17
 ```
 
-The PE is GUI-subsystem and imports **only `KERNEL32.DLL`** — typical of a Go binary that resolves everything else via direct syscalls.
+The PE is GUI-subsystem and imports **only `KERNEL32.DLL`**, typical of a Go binary that resolves everything else via direct syscalls.
 
 ---
 
@@ -119,11 +134,11 @@ The PE is GUI-subsystem and imports **only `KERNEL32.DLL`** — typical of a Go 
 
 Static analysis of the 12.5 MB payload (Go build info + strings) maps cleanly onto a feature-rich stealer/RAT:
 
-- **Browser theft** — passwords and cookies from Chrome/Chromium (literal SQL such as `SELECT origin_url, action_url, username_value, password_value ... FROM logins` and the cookies query), Firefox (NSS, `nssPrivate`), and Russian/alternative browsers (Sputnik, Elements).
-- **Crypto-wallet theft** — an embedded list of hundreds of Chrome extension IDs (MetaMask, TonKeeper, SuiWallet, Electrum, Coinbase, and many more).
-- **Windows credential theft** — attempts to locate and dump **LSASS** (`failed to find LSASS process`, `failed to impersonate SYSTEM`) — Mimikatz-style behaviour, not just a browser stealer.
-- **Gaming targets** — `SteamPath` (consistent with the "gamer tools" lure), Discord/Steam tokens.
-- **Persistence & C2 plumbing (Go dependencies):** `capnspacehook/taskmaster` (Scheduled Tasks), `go-ole` + `wmi` (host fingerprinting), `ncruces/go-sqlite3` (local staging DB), `gorilla/websocket`, `quic-go` (HTTP/3, QUIC), `tetratelabs/wazero` (embedded WASM runtime — a likely hot-loaded plugin system), `xssnick/tonutils-go` (TON blockchain).
+- Browser theft: passwords and cookies from Chrome/Chromium (literal SQL such as `SELECT origin_url, action_url, username_value, password_value ... FROM logins` and the cookies query), Firefox (NSS, `nssPrivate`), and Russian/alternative browsers (Sputnik, Elements).
+- Crypto-wallet theft: an embedded list of hundreds of Chrome extension IDs (MetaMask, TonKeeper, SuiWallet, Electrum, Coinbase, and many more).
+- Windows credential theft: attempts to locate and dump **LSASS** (`failed to find LSASS process`, `failed to impersonate SYSTEM`) — Mimikatz-style behaviour, not just a browser stealer.
+- Gaming targets: `SteamPath` (consistent with the "gamer tools" lure), Discord/Steam tokens.
+- Persistence & C2 plumbing (Go dependencies): `capnspacehook/taskmaster` (Scheduled Tasks), `go-ole` + `wmi` (host fingerprinting), `ncruces/go-sqlite3` (local staging DB), `gorilla/websocket`, `quic-go` (HTTP/3, QUIC), `tetratelabs/wazero` (embedded WASM runtime — a likely hot-loaded plugin system), `xssnick/tonutils-go` (TON blockchain).
 - **Exfiltration marker string:** `LOG SENT!`.
 
 **Evasion / resilience:**
@@ -141,9 +156,9 @@ The isolated analysis network had no internet egress, so the DoH-based resolutio
 
 On detonation, the payload **self-relocated** to `%LOCALAPPDATA%\Temp\Staem.exe` (a deliberate typosquat of `Steam.exe`) and then:
 
-1. TLS to `dns.google` (`8.8.8.8`) — a DoH query (encrypted).
+1. TLS to `dns.google` (`8.8.8.8`): a DoH query (encrypted).
 2. A fresh TLS connection to Cloudflare IPs whose **ClientHello SNI** (which is *not* encrypted) revealed the C2 in the clear: **`salator[.]es`**.
-3. Near-simultaneous TLS to `github.com` and `raw.githubusercontent.com` — a likely module/plugin delivery channel (consistent with the embedded WASM runtime).
+3. Near-simultaneous TLS to `github.com` and `raw.githubusercontent.com`: a likely module/plugin delivery channel (consistent with the embedded WASM runtime).
 
 Extraction command (run inside the VM):
 
@@ -164,7 +179,7 @@ After capturing the check-in, the VM's NAT link was cut (`VBoxManage controlvm .
 
 > **Status caveat.** The "Active / Dead / Inactive" labels are as observed in Aug–Sep 2026. Infrastructure of this kind rotates quickly, so re-check before relying on a status.
 
-Everything below was obtained **passively** — standard DNS/WHOIS, Certificate Transparency, and *pre-existing* third-party scans on urlscan.io. No further contact was made with the attacker infrastructure beyond the single controlled check-in above.
+Everything below was obtained **passively**: standard DNS/WHOIS, Certificate Transparency, and *pre-existing* third-party scans on urlscan.io. No further contact was made with the attacker infrastructure beyond the single controlled check-in above.
 
 **Pivoting technique that paid off:** searching urlscan.io **by IP** (not by domain) against the real hosting IPs surfaced C2 domains not present in earlier public reporting, including a **live admin panel with its origin exposed**.
 
@@ -190,7 +205,7 @@ Everything below was obtained **passively** — standard DNS/WHOIS, Certificate 
 
 ## 8. Attribution
 
-Attribution here is **group-level and drawn from public reporting** — deliberately not naming any individual.
+Attribution here is **group-level and drawn from public reporting**, deliberately not naming any individual.
 
 - The family is **Salat Stealer**, sold as **Malware-as-a-Service** by **Russian-speaking actors**. CYFIRMA's public report attributes the platform ("WebRat") to the groups **NyashTeam** and **Kapchenka**, sold via Telegram (~1,199 RUB/month subscription plus a hosting fee), with a reseller/affiliate model.
 - **Geographic indicators** (WHOIS fields left un-redacted on independently registered domains): `RU / Primorskiy` and `RU / Bashkortostan`, plus `TJ` (Tajikistan) on the oldest domain — different registrars and dates, all pointing to a Russian-speaking / post-Soviet origin. WHOIS data can be falsified, so these are **corroborating indicators, not proof**.
@@ -202,7 +217,7 @@ Attribution here is **group-level and drawn from public reporting** — delibera
 
 ## 9. Indicators of Compromise
 
-Defanged. See [`iocs.csv`](./iocs.csv) for the machine-readable list (CC0 — ingest freely).
+Defanged. See [`iocs.csv`](./iocs.csv) for the machine-readable list (CC0, ingest freely).
 
 **File hashes (SHA-256)**
 
@@ -221,18 +236,18 @@ Defanged. See [`iocs.csv`](./iocs.csv) for the machine-readable list (CC0 — in
 - Dropped: `%APPDATA%\<random>\agent_<8-random>.exe` (hidden)
 - Self-relocation: `%LOCALAPPDATA%\Temp\Staem.exe` (typosquat of `Steam.exe`)
 - ChaCha20-Poly1305 key: `f222227925253d5b827a363444728c667e3fdeff5a122556cd8935893154c1ba`
-- DoH resolvers abused: `1.1.1.1/dns-query`, `cloudflare-dns.com/dns-query`, `dns.google/resolve` — legitimate public services listed for **context and hunting only; do not blocklist them**
+- DoH resolvers abused: `1.1.1.1/dns-query`, `cloudflare-dns.com/dns-query`, `dns.google/resolve`: legitimate public services listed for **context and hunting only; do not blocklist them**
 
 ---
 
 ## 10. Detection & mitigation
 
 **Guidance**
-- **Block** the domains, hosting IPs and file hashes above; treat any `/sa1at/` URL path as malicious.
-- **Hunt** for execution of `agent_*.exe` from `%APPDATA%` subfolders and for `Staem.exe` / `svhost.exe` running from user-writable paths.
-- **Monitor DoH** endpoints from non-browser processes — this family deliberately uses DoH to bypass traditional DNS logging.
-- **LSASS access** from unexpected processes remains a high-value detection here.
-- Treat **GitHub Releases** (and other trusted CDNs) as a possible malware delivery channel — the update mechanism relies on the domain being trusted / allow-listed.
+- Block the domains, hosting IPs and file hashes above; treat any `/sa1at/` URL path as malicious.
+- Hunt for execution of `agent_*.exe` from `%APPDATA%` subfolders and for `Staem.exe` / `svhost.exe` running from user-writable paths.
+- Monitor DoH endpoints from non-browser processes; this family deliberately uses DoH to bypass traditional DNS logging.
+- LSASS access from unexpected processes remains a high-value detection here.
+- Treat GitHub Releases (and other trusted CDNs) as a possible malware delivery channel: the update mechanism relies on the domain being trusted / allow-listed.
 - Report the infrastructure to the relevant abuse channels (hosting providers and the registrar/CDN) as an independent containment step.
 
 **Sigma — loader drop & self-relocation** (process creation):
@@ -282,7 +297,7 @@ rule SalatStealer_key_and_markers
 }
 ```
 
-> These rules are derived solely from the artifacts documented above and are provided at TLP:CLEAR. Treat them as starting points — tune thresholds and paths to your environment before production use.
+> These rules are derived solely from the artifacts documented above and are provided at TLP:CLEAR. Treat them as starting points: tune thresholds and paths to your environment before production use.
 
 ---
 
@@ -300,12 +315,14 @@ rule SalatStealer_key_and_markers
 ---
 
 ## License
-- **Write-up (text & images):** [CC BY 4.0](./LICENSE) — reuse with attribution.
-- **`iocs.csv` and the Sigma/YARA rules in §10:** [CC0 1.0](./LICENSES/CC0-1.0.txt) — public domain, so defenders can ingest them with zero friction.
+- **Write-up (text & images):** [CC BY 4.0](./LICENSE): reuse with attribution.
+- **`iocs.csv` and the Sigma/YARA rules in §10:** [CC0 1.0](./LICENSES/CC0-1.0.txt): public domain, so defenders can ingest them with zero friction.
 
 ## Reporting & corrections
-Found an error, a stale IOC, or a new sighting? **[Open an issue](https://github.com/eva420/salat-stealer-analysis/issues/new/choose) or a pull request** — corrections are explicitly welcome. For anything sensitive, see [`SECURITY.md`](./SECURITY.md).
+Errors, stale IOCs and new sightings: [open an issue](https://github.com/eva420/salat-stealer-analysis/issues/new/choose) or a pull request. For anything sensitive, see [`SECURITY.md`](./SECURITY.md).
 
 ---
 
 *Written up by **eva420**. Independent research, shared at TLP:CLEAR for the defensive community.*
+
+<sub>NO-DO · Murcia · 2026 · 35 chunks, one key, 12,570,624 bytes out</sub>
