@@ -22,8 +22,9 @@ Everything below is checkable without trusting me:
 ### Repository contents
 | Path | What it is | License |
 |---|---|---|
-| `README.md` | This analysis (Sigma and YARA starters in §10) | CC BY 4.0 (rules in §10: CC0 1.0) |
+| `README.md` | This analysis | CC BY 4.0 |
 | `iocs.csv` | Machine-readable indicators of compromise | CC0 1.0 (public domain) |
+| `rules/` | Sigma and YARA rules, tested in CI (§10) | CC0 1.0 (public domain) |
 | `LICENSE`, `LICENSES/CC0-1.0.txt` | License texts | — |
 | `SECURITY.md` | How to report corrections or sensitive information | — |
 
@@ -250,54 +251,16 @@ Defanged. See [`iocs.csv`](./iocs.csv) for the machine-readable list (CC0, inges
 - Treat GitHub Releases (and other trusted CDNs) as a possible malware delivery channel: the update mechanism relies on the domain being trusted / allow-listed.
 - Report the infrastructure to the relevant abuse channels (hosting providers and the registrar/CDN) as an independent containment step.
 
-**Sigma — loader drop & self-relocation** (process creation):
+**Rules**
 
-```yaml
-title: Salat Stealer loader drop and self-relocation
-status: experimental
-description: Loader drops a hidden agent into %APPDATA% and the payload self-relocates to a Steam typosquat in %LOCALAPPDATA%\Temp.
-references:
-  - https://github.com/eva420/salat-stealer-analysis
-tags:
-  - attack.defense_evasion
-  - attack.t1036.005   # Masquerading: match legitimate name or location
-logsource:
-  category: process_creation
-  product: windows
-detection:
-  drop:
-    Image|re: '\\AppData\\Roaming\\[^\\]+\\agent_[a-z0-9]{8}\.exe$'
-  relocation:
-    Image|endswith: '\AppData\Local\Temp\Staem.exe'
-  condition: drop or relocation
-falsepositives:
-  - Legitimate software rarely matches these paths; investigate any hit.
-level: high
-```
+| File | Matches |
+|---|---|
+| [`rules/salat_loader_drop.yml`](./rules/salat_loader_drop.yml) | Sigma, process creation: `agent_<8 chars>.exe` run from a subfolder of `%APPDATA%`, or `Staem.exe` run from `%LOCALAPPDATA%\Temp` |
+| [`rules/salat_stealer.yar`](./rules/salat_stealer.yar) | YARA: the embedded ChaCha20-Poly1305 key, or two of the strings `LOG SENT!`, `/sa1at/` and `Staem.exe` |
 
-**YARA — embedded key & runtime markers:**
+[`tests/test_rules.py`](./tests/test_rules.py) checks both on every push with synthetic inputs built from the indicators in section 9, including look-alikes that must not match. The rules have not been run against a corpus of clean software.
 
-```yara
-rule SalatStealer_key_and_markers
-{
-    meta:
-        description = "Salat Stealer: embedded ChaCha20-Poly1305 key and runtime strings"
-        author      = "eva420"
-        tlp         = "CLEAR"
-        reference   = "https://github.com/eva420/salat-stealer-analysis"
-    strings:
-        // 32-byte ChaCha20-Poly1305 key, reused for the embedded + update payloads
-        $key = { f2 22 22 79 25 25 3d 5b 82 7a 36 34 44 72 8c 66
-                 7e 3f de ff 5a 12 25 56 cd 89 35 89 31 54 c1 ba }
-        $s1 = "LOG SENT!" ascii
-        $s2 = "/sa1at/" ascii
-        $s3 = "Staem.exe" ascii wide
-    condition:
-        $key or 2 of ($s*)
-}
-```
-
-> These rules are derived solely from the artifacts documented above and are provided at TLP:CLEAR. Treat them as starting points: tune thresholds and paths to your environment before production use.
+> Both rules are derived solely from the artifacts documented above and are provided at TLP:CLEAR. Treat them as starting points: tune thresholds and paths to your environment before production use.
 
 ---
 
@@ -316,7 +279,7 @@ rule SalatStealer_key_and_markers
 
 ## License
 - **Write-up (text & images):** [CC BY 4.0](./LICENSE): reuse with attribution.
-- **`iocs.csv` and the Sigma/YARA rules in §10:** [CC0 1.0](./LICENSES/CC0-1.0.txt): public domain, so defenders can ingest them with zero friction.
+- **`iocs.csv` and the Sigma/YARA rules in `rules/`:** [CC0 1.0](./LICENSES/CC0-1.0.txt): public domain, so defenders can ingest them with zero friction.
 
 ## Reporting & corrections
 Errors, stale IOCs and new sightings: [open an issue](https://github.com/eva420/salat-stealer-analysis/issues/new/choose) or a pull request. For anything sensitive, see [`SECURITY.md`](./SECURITY.md).

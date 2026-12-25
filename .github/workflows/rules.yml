@@ -1,0 +1,21 @@
+name: rules
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pytest==9.2.0 pyyaml==6.0.5 yara-python==4.5.4 sigma-cli==4.2.0 pysigma==2.5.0
+      - run: python -m pytest -q tests
+      - run: sigma check --fail-on-error --fail-on-issues rules/salat_loader_drop.yml
