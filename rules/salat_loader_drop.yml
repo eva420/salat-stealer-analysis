@@ -1,0 +1,25 @@
+title: Salat Stealer loader drop and self-relocation
+id: 89f0a30b-3a3c-4125-8bec-693f7f70f066
+status: experimental
+description: Loader drops a hidden agent into %APPDATA% and the payload self-relocates to a Steam typosquat in %LOCALAPPDATA%\Temp.
+author: eva420
+date: 2026-10-22
+modified: 2026-12-25
+license: CC0-1.0
+references:
+  - https://github.com/eva420/salat-stealer-analysis
+tags:
+  - attack.stealth
+  - attack.t1036.005 
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  drop:
+    Image|re: '\\AppData\\Roaming\\[^\\]+\\agent_[a-z0-9]{8}\.exe$'
+  relocation:
+    Image|endswith: '\AppData\Local\Temp\Staem.exe'
+  condition: drop or relocation
+falsepositives:
+  - Legitimate software rarely matches these paths; investigate any hit.
+level: high
